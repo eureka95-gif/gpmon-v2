@@ -1,0 +1,74 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GPMon v2 Setup</title>
+<style>body{font-family:sans-serif;max-width:560px;margin:0 auto;padding:16px}
+.card{border:1px solid #ccc;border-radius:8px;padding:16px;margin:12px 0}
+input,button{width:100%;padding:10px;margin:6px 0;box-sizing:border-box}
+button{cursor:pointer}.metric{font-size:20px;font-weight:bold}</style></head><body>
+<h1>GPMon v2 Setup</h1>
+<p id="tokenBox">Setup token: <span id="token">Wi-Fi configure hone tak yahan dikhega</span></p>
+<div class="card"><h2>Wi-Fi</h2>
+<button id="scanBtn">Scan Networks</button><ul id="list"></ul>
+<input id="pwd" type="password" placeholder="Wi-Fi password">
+<button id="connBtn">Connect (POST)</button><p id="wifiMsg"></p></div>
+<div class="card"><h2>Server</h2>
+<label>Mode <select id="mode"><option value="auto">Auto (gateway)</option><option value="manual">Manual</option></select></label>
+<input id="ip" placeholder="192.168.1.50"><input id="port" value="9100">
+<button id="saveBtn">Save Server (POST)</button><p id="srvMsg"></p></div>
+<div class="card"><h2>Live — latest packet only</h2>
+<div id="live">Waiting…</div>
+<button id="hexBtn">Show hex</button><pre id="hex" style="display:none"></pre></div>
+<div class="card"><h2>BLE</h2><button id="bleBtn">Toggle BLE (POST)</button></div>
+<div class="card"><h2>OTA</h2>
+<input id="otaFile" type="file"><input id="otaHash" placeholder="SHA256 (64 hex, required)">
+<button id="otaBtn">Upload OTA (POST)</button><p id="otaMsg"></p></div>
+<div class="card"><h2>Reboot</h2>
+<button id="rebootBtn">Reboot device</button><p id="rebootMsg"></p></div>
+<script>
+var token = "";
+function post(path, body){
+  var f = new FormData(); f.append("token", token);
+  for (var k in body) f.append(k, body[k]);
+  return fetch(path, {method:"POST", body:f}).then(function(r){return r.json();});
+}
+function txt(id, v){ document.getElementById(id).textContent = (v==null?"—":String(v)); }
+function refresh(){
+  fetch("/gpmonlive").then(function(r){return r.json();}).then(function(d){
+    var el = document.getElementById("live"); el.textContent = "";
+    if(!d.ok){ el.textContent = "No packet yet"; return; }
+    var dec = d.decoded || {};
+    var rows = [["Grid", dec.grid_v, "V"],["Inverter AC", dec.ac_v, "V"],["Load", dec.load_pct, "%"],
+      ["SPV", dec.spv_v, "V"],["SPV current", dec.spv_i, "A"],["SPV power", dec.spv_w, "W"],
+      ["Battery", dec.batt_v, "V"],["Charge", dec.charge_i, "A"],["Charge power", dec.charge_w, "W"],
+      ["Status", dec.status_text || dec.status, ""],["Charging state", dec.charging_state, ""],
+      ["Seq", d.seq, ""],["Flags", "0x"+Number(d.flags).toString(16), ""]];
+    rows.forEach(function(r){
+      var div = document.createElement("div");
+      var b = document.createElement("b"); b.textContent = r[0]+": ";
+      var s = document.createElement("span"); s.textContent = (r[1]==null?"—":r[1])+" "+r[2];
+      div.appendChild(b); div.appendChild(s); el.appendChild(div);
+    });
+    document.getElementById("hex").textContent = "HEX "+(d.hex||"")+"\nASCII "+(d.ascii||"");
+  }).catch(function(){ document.getElementById("live").textContent = "Live unavailable"; })
+  .finally(function(){ setTimeout(refresh, 1000); });
+}
+document.getElementById("hexBtn").onclick = function(){
+  var h = document.getElementById("hex"); h.style.display = h.style.display==="none" ? "block" : "none";
+};
+document.getElementById("rebootBtn").onclick = function(){
+  if(!confirm("Reboot GPMon?")) return;
+  post("/reboot", {}).then(function(d){ document.getElementById("rebootMsg").textContent = d.message||d.error||"ok"; });
+};
+document.getElementById("saveBtn").onclick = function(){
+  post("/serverset", {mode: document.getElementById("mode").value, ip: document.getElementById("ip").value, port: document.getElementById("port").value})
+  .then(function(d){ document.getElementById("srvMsg").textContent = d.message||d.error||"ok"; });
+};
+document.getElementById("bleBtn").onclick = function(){ post("/ble", {}).then(function(d){ alert(d.ok?"BLE toggled":"BLE failed"); }); };
+document.getElementById("otaBtn").onclick = function(){
+  var f = document.getElementById("otaFile").files[0];
+  if(!f || !document.getElementById("otaHash").value){ document.getElementById("otaMsg").textContent = "File + SHA256 required"; return; }
+  var fd = new FormData(); fd.append("token", token); fd.append("sha256", document.getElementById("otaHash").value); fd.append("firmware", f);
+  fetch("/ota", {method:"POST", body:fd}).then(function(r){return r.json();}).then(function(d){ document.getElementById("otaMsg").textContent = d.message||d.error||"ok"; });
+};
+refresh();
+</script></body></html>

@@ -1,0 +1,93 @@
+# GPMon v2 — BL602 4 MiB flash, dual FW slot for OTA, MEDIA MAXIMISED
+# Firmware size estimate: simple Arduino-style firmware ~500-700 KB.
+# Slot 768 KB (0xC0000) rakha hai — usme ~70-270 KB margin hai. Blindly 1.25 MB mat do.
+# Bachi jagah media ko di hai: 2,376 KiB (2.32 MiB), purani 1,024 KiB se 2.33x.
+# Layout contiguous hai, sab 4 KiB aligned, total = 0x400000 (4 MiB) — python se verify kiya.
+# PSM 32 KiB rakha hai (KV: WiFi, token, sequence, config) — kam mat karo.
+# mfg/factory/DATA/KEY: SDK ko jitna strictly chahiye utna hi — TODO: SDK partition doc se
+#   ek baar verify karo, fake size invent nahi ki hai. mfg 128 KiB -> 32 KiB kiya hai.
+[pt_table]
+address0 = 0xE000
+address1 = 0xF000
+
+[[pt_entry]]
+type = 16
+name = "Boot2"
+device = 0
+address0 = 0
+size0 = 0xE000
+address1 = 0
+size1 = 0
+len = 0
+header = 1
+security = 1
+
+[[pt_entry]]
+type = 0
+name = "FW"
+device = 0
+address0 = 0x10000
+size0 = 0xC0000
+address1 = 0xD0000
+size1 = 0xC0000
+len = 0
+
+[[pt_entry]]
+type = 2
+name = "mfg"
+device = 0
+address0 = 0x190000
+size0 = 0x8000
+address1 = 0
+size1 = 0
+len = 0
+
+[[pt_entry]]
+type = 7
+name = "factory"
+device = 0
+address0 = 0x198000
+size0 = 0x8000
+address1 = 0
+size1 = 0
+len = 0
+
+[[pt_entry]]
+type = 6
+name = "DATA"
+device = 0
+address0 = 0x1A0000
+size0 = 0x4000
+address1 = 0
+size1 = 0
+len = 0
+
+[[pt_entry]]
+type = 5
+name = "KEY"
+device = 0
+address0 = 0x1A4000
+size0 = 0x2000
+address1 = 0
+size1 = 0
+len = 0
+
+[[pt_entry]]
+type = 4
+name = "PSM"
+device = 0
+address0 = 0x1A6000
+size0 = 0x8000
+address1 = 0
+size1 = 0
+len = 0
+
+[[pt_entry]]
+type = 3
+name = "media"
+device = 0
+address0 = 0x1AE000
+size0 = 0x252000
+address1 = 0
+size1 = 0
+len = 0
