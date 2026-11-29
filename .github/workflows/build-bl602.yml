@@ -53,14 +53,23 @@ jobs:
           echo "83817bd7cab693fc249bb98869de5e475c1ede577f4a188869fed96c8dbb8e1a  $archive" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/riscv-toolchain"
           tar -xJf "$archive" -C "$RUNNER_TEMP/riscv-toolchain"
-          gcc_path="$(find "$RUNNER_TEMP/riscv-toolchain" -type f -name 'riscv64-unknown-elf-gcc' -print -quit)"
+          # The SDK looks for the toolchain INSIDE the project, at the fixed
+          # path toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/
+          # (riscv64-unknown-linux-gnu-gcc). PATH alone is not enough — that
+          # is why run #2 failed at CMake configure. Move it there.
+          gcc_path="$(find "$RUNNER_TEMP/riscv-toolchain" -type f -name 'riscv64-unknown-linux-gnu-gcc' -print -quit)"
           if [ -z "$gcc_path" ]; then
-            echo "Could not locate riscv64-unknown-elf-gcc in toolchain archive" >&2
+            echo "Could not locate riscv64-unknown-linux-gnu-gcc in toolchain archive" >&2
             find "$RUNNER_TEMP/riscv-toolchain" -maxdepth 4 -type f -name '*gcc*' | head -50
             exit 1
           fi
-          echo "$(dirname "$gcc_path")" >> "$GITHUB_PATH"
-          "$(dirname "$gcc_path")/riscv64-unknown-elf-gcc" --version
+          tc_root="$(dirname "$(dirname "$gcc_path")")"
+          mkdir -p toolchain
+          rm -rf toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1
+          mv "$tc_root" toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1
+          test -x toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/riscv64-unknown-linux-gnu-gcc
+          echo "$(pwd)/toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin" >> "$GITHUB_PATH"
+          toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/riscv64-unknown-linux-gnu-gcc --version
 
       - name: Build BL602 firmware
         env:
