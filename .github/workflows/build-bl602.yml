@@ -53,13 +53,17 @@ jobs:
           echo "83817bd7cab693fc249bb98869de5e475c1ede577f4a188869fed96c8dbb8e1a  $archive" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/riscv-toolchain"
           tar -xJf "$archive" -C "$RUNNER_TEMP/riscv-toolchain"
-          # The SDK looks for the toolchain INSIDE the project, at the fixed
-          # path toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/
-          # (riscv64-unknown-linux-gnu-gcc). PATH alone is not enough — that
-          # is why run #2 failed at CMake configure. Move it there.
-          gcc_path="$(find "$RUNNER_TEMP/riscv-toolchain" -type f -name 'riscv64-unknown-linux-gnu-gcc' -print -quit)"
+          # CORRECTION (run #3 post-mortem, 29 Nov): the SDK does NOT want the
+          # Linux-triplet compiler. board.build defaults to
+          # CROSS_COMPILE=riscv64-unknown-elf-, cmake/toolchain.cmake uses
+          # ${CROSS_COMPILE}gcc, and the Bouffalo repack contains ONLY the
+          # elf- compiler. Run #3 failed because this step searched for
+          # riscv64-unknown-linux-gnu-gcc, which is not in the archive.
+          # Search for the elf- compiler instead, and move the whole
+          # toolchain dir to the fixed path the SDK layout expects.
+          gcc_path="$(find "$RUNNER_TEMP/riscv-toolchain" -type f -name 'riscv64-unknown-elf-gcc' -print -quit)"
           if [ -z "$gcc_path" ]; then
-            echo "Could not locate riscv64-unknown-linux-gnu-gcc in toolchain archive" >&2
+            echo "Could not locate riscv64-unknown-elf-gcc in toolchain archive" >&2
             find "$RUNNER_TEMP/riscv-toolchain" -maxdepth 4 -type f -name '*gcc*' | head -50
             exit 1
           fi
@@ -67,9 +71,10 @@ jobs:
           mkdir -p toolchain
           rm -rf toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1
           mv "$tc_root" toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1
-          test -x toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/riscv64-unknown-linux-gnu-gcc
+          ls toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/ | head -20
+          test -x toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/riscv64-unknown-elf-gcc
           echo "$(pwd)/toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin" >> "$GITHUB_PATH"
-          toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/riscv64-unknown-linux-gnu-gcc --version
+          toolchain/Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V2.6.1/bin/riscv64-unknown-elf-gcc --version
 
       - name: Build BL602 firmware
         env:
