@@ -7,7 +7,7 @@
    log karo — kabhi silently overwrite mat karo. */
 #include <stdint.h>
 #include "common.h"
-#include "queue.h"
+#include "gpmon_queue.h"
 int gpmon_spool_init(void);
 int gpmon_spool_pending(uint32_t *n);
 int gpmon_spool_push(const gpmon_record_t *r);

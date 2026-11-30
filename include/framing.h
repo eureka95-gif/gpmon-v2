@@ -2,7 +2,7 @@
 #ifndef GPMON_FRAMING_H
 #define GPMON_FRAMING_H
 #include "common.h"
-#include "queue.h"
+#include "gpmon_queue.h"
 typedef struct {
   uint32_t bytes_received, packets_completed, packets_queued, packets_dropped;
   uint32_t bytes_dropped, packets_truncated, bytes_truncated, uart_error_events;

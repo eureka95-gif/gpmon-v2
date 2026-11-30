@@ -3,7 +3,7 @@
 #ifndef GPMON_TCP_SENDER_H
 #define GPMON_TCP_SENDER_H
 #include <stdint.h>
-#include "queue.h"
+#include "gpmon_queue.h"
 /* v2 frame: 46-byte header + payload. See docs/PROTOCOL_V2.md */
 #define GPMON_V2_HEADER 46u
 #define GPMON_V2_ACK_SIZE 26u

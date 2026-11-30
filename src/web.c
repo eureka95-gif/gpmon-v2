@@ -14,11 +14,14 @@
 #include "hal.h"
 #include "wifi_prov.h"
 #include <lwip/apps/httpd.h>
+#include <lwip/pbuf.h>
+#include <lwip/err.h>
 #include <lwip/ip4_addr.h>
 #include "cJSON.h"
 #include "lfs_kv.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 static gpmon_record_t s_latest; static int s_have_latest; static gpmon_capture_stats_t s_stats;
 static uint32_t s_depth, s_high;
 void gpmon_web_publish_latest(const gpmon_record_t *r) { if(r && r->length<=GPMON_MAX_PACKET_BYTES){ s_latest=*r; s_have_latest=1; } }
@@ -71,9 +74,92 @@ static const char *cgi_reboot(int idx,int num,char *param[],char *val[]) {
   else { cJSON_AddBoolToObject(o,"ok",1); cJSON_AddStringToObject(o,"message","rebooting"); gpmon_reboot_request(); }
   char *j=cJSON_PrintUnformatted(o); cJSON_Delete(o); return j;
 }
+/* --- httpd POST (LWIP_HTTPD_SUPPORT_POST=1 ke liye zaroori callbacks) ---
+   Body chhota hota hai (form POST, ~2KB); /ota binary bada hota hai isliye
+   usko yahan reject karte hain — OTA streaming abhi TODO hai (ota.c flash
+   write stub hai). Result /post_result CGI se JSON me milta hai. */
+static char s_post_uri[48];
+static char s_post_body[2048];
+static int s_post_len, s_post_overflow;
+static char s_post_result[512];
+static int hexval(char c){ if(c>='0'&&c<='9') return c-'0'; if(c>='a'&&c<='f') return c-'a'+10; if(c>='A'&&c<='F') return c-'A'+10; return -1; }
+/* url-encoded field nikalo: body se key=value dhoondho, %XX aur + decode karo. */
+static int post_field(const char *key, char *out, size_t outsz){
+  size_t kl=strlen(key); const char *p=s_post_body;
+  while(p && *p){
+    if(strncmp(p,key,kl)==0 && p[kl]=='='){
+      p+=kl+1; size_t n=0;
+      while(*p && *p!='&' && n+1<outsz){
+        if(*p=='%'){ int h=hexval(p[1]), l=hexval(p[2]); if(h>=0&&l>=0){ out[n++]=(char)(h*16+l); p+=3; continue; } }
+        out[n++]=(*p=='+')?' ':(*p); p++;
+      }
+      out[n]=0; return 1;
+    }
+    p=strchr(p,'&'); if(p) p++;
+  }
+  if(outsz) out[0]=0; return 0;
+}
+static void post_result(int ok, const char *msg){
+  snprintf(s_post_result,sizeof(s_post_result),"{\"ok\":%d,\"message\":\"%s\"}",ok?1:0,msg?msg:"");
+}
+static const char *cgi_post_result(int idx,int num,char *param[],char *val[]){
+  (void)idx;(void)num;(void)param;(void)val;
+  char *r=(char *)malloc(strlen(s_post_result)+1); if(!r) return NULL; strcpy(r,s_post_result); return r;
+}
+err_t httpd_post_begin(void *connection, const char *uri, const char *http_request,
+                       u16_t http_request_len, int content_len, char *response_uri,
+                       u16_t response_uri_len, u8_t *post_auto_wnd){
+  (void)connection;(void)http_request;(void)http_request_len;(void)response_uri;(void)response_uri_len;
+  if(!uri) return ERR_VAL;
+  if(strcmp(uri,"/serverset")&&strcmp(uri,"/wificonfig")&&strcmp(uri,"/ota")&&
+     strcmp(uri,"/ble")&&strcmp(uri,"/spool-reset")&&strcmp(uri,"/reboot")) return ERR_VAL;
+  strncpy(s_post_uri,uri,sizeof(s_post_uri)-1); s_post_uri[sizeof(s_post_uri)-1]=0;
+  s_post_len=0; s_post_overflow=(content_len>(int)sizeof(s_post_body)-1)?1:0;
+  if(post_auto_wnd) *post_auto_wnd=1;
+  return ERR_OK;
+}
+err_t httpd_post_receive_data(void *connection, struct pbuf *p){
+  (void)connection;
+  if(p){
+    if(!s_post_overflow){
+      u16_t n=pbuf_copy_partial(p,s_post_body+s_post_len,(u16_t)(sizeof(s_post_body)-1-s_post_len),0);
+      s_post_len+=n;
+      if(p->tot_len>n) s_post_overflow=1;
+    }
+    pbuf_free(p);
+  }
+  return ERR_OK;
+}
+void httpd_post_finished(void *connection, char *response_uri, u16_t response_uri_len){
+  (void)connection;
+  char tok[64], mode[16], ip[16], port_s[8], on_s[4];
+  if(s_post_len>=(int)sizeof(s_post_body)) s_post_len=(int)sizeof(s_post_body)-1;
+  s_post_body[s_post_len]=0;
+  post_result(0,"error");
+  if(!post_field("token",tok,sizeof(tok)) || !token_ok(tok)){ post_result(0,"bad token"); }
+  else if(s_post_overflow){ post_result(0,"body too large"); }
+  else if(strcmp(s_post_uri,"/serverset")==0){
+    if(post_field("mode",mode,sizeof(mode)) && strcmp(mode,"auto")==0){ gpmon_server_cfg_set_auto(); post_result(1,"auto mode"); }
+    else if(post_field("ip",ip,sizeof(ip)) && post_field("port",port_s,sizeof(port_s))){
+      int pr=atoi(port_s);
+      if(gpmon_server_cfg_set_manual(ip,(uint16_t)pr)==0) post_result(1,"manual saved"); else post_result(0,"bad ip/port");
+    } else post_result(0,"need mode or ip+port");
+  }
+  else if(strcmp(s_post_uri,"/wificonfig")==0){ post_result(0,"wificonfig not implemented yet"); }
+  else if(strcmp(s_post_uri,"/reboot")==0){ gpmon_reboot_request(); post_result(1,"rebooting"); }
+  else if(strcmp(s_post_uri,"/ble")==0){
+    if(post_field("on",on_s,sizeof(on_s))){ gpmon_ble_set_enabled(atoi(on_s)?1:0); post_result(1,"ble updated"); }
+    else post_result(0,"need on=0/1");
+  }
+  else if(strcmp(s_post_uri,"/spool-reset")==0){ gpmon_spool_factory_reset(); post_result(1,"spool cleared"); }
+  else if(strcmp(s_post_uri,"/ota")==0){ post_result(0,"ota upload not implemented yet"); }
+  else post_result(0,"unknown endpoint");
+  if(response_uri && response_uri_len) snprintf(response_uri,response_uri_len,"/post_result");
+}
 static const tCGI cgi_handlers[] = {
   {"/gpmonlive", cgi_live},
   {"/reboot", cgi_reboot},
+  {"/post_result", cgi_post_result},
   /* TODO: /wifiscan, /wificonfig (POST), /serverget, /serverset (POST), /ota (POST), /ble (POST),
      /spool-reset (POST) — sab POST + token, GET se state change nahi. web/index.html me form hai. */
 };

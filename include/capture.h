@@ -4,7 +4,7 @@
 #define GPMON_CAPTURE_H
 #include <stdbool.h>
 #include "common.h"
-#include "queue.h"
+#include "gpmon_queue.h"
 typedef struct { uint32_t rx_bytes, ring_overflows, uart_error_events; } gpmon_capture_stats_t;
 bool gpmon_capture_init(gpmon_queue_t *q);
 void gpmon_capture_poll(void);

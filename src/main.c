@@ -5,7 +5,7 @@
    Priorities: capture 12 > spill 10 > TCP 8 > WiFi/BLE 7 > Web 6 > background 5. */
 #include "board.h"
 #include "common.h"
-#include "queue.h"
+#include "gpmon_queue.h"
 #include "capture.h"
 #include "flash_spool.h"
 #include "tcp_sender.h"
@@ -46,10 +46,8 @@ static void background_task(void *arg) {
     vTaskDelay(pdMS_TO_TICKS(1000));
   }
 }
-void vApplicationStackOverflowHook(TaskHandle_t t, char *name) {
-  (void)t; printf("STACK OVERFLOW %s\r\n", name ? name : "?");
-  hal_system_reset();
-}
+/* vApplicationStackOverflowHook SDK ke wifi4 adapter (rtos_al.c) me hai —
+   yahan dobara define karne par link error aata hai, isliye yahan nahi. */
 void vApplicationMallocFailedHook(void) { printf("MALLOC FAILED\r\n"); hal_system_reset(); }
 int bl_rand(void) { /* SDK TRNG wrapper — TODO: bflb_trng_readlen check karo */ return (int)(hal_random_u32() >> 1); }
 int main(void) {

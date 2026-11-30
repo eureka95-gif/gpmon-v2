@@ -1,5 +1,5 @@
 /* queue.c — dekho queue.h top comment. Static ring, claim-based, no malloc. */
-#include "queue.h"
+#include "gpmon_queue.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <string.h>
